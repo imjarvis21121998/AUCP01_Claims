@@ -38,11 +38,11 @@ jobs:
       BUILD_RUN_ID: ${{ inputs.build_run_id }}
       CONFIRM_PRODUCTION: ${{ inputs.confirm_production }}
       UIPATH_CLI_VERSION: ${{ vars.UIPATH_CLI_VERSION || '25.10.6' }}
-      UIPATH_ORGANIZATION: ${{ vars.UIPATH_ORGANIZATION }}
-      UIPATH_TENANT: ${{ vars.UIPATH_TENANT }}
+      UIPATH_ORGANIZATION: ${{ vars.UIPATH_ORG_NAME || vars.UIPATH_ORGANIZATION }}
+      UIPATH_TENANT: ${{ vars.UIPATH_TENANT_NAME || vars.UIPATH_TENANT }}
       UIPATH_ORCHESTRATOR_URL: ${{ vars.UIPATH_ORCHESTRATOR_URL || 'https://cloud.uipath.com/' }}
-      UIPATH_FOLDER_NAME: ${{ inputs.target == 'test' && vars.UIPATH_TEST_FOLDER || vars.UIPATH_PROD_FOLDER }}
-      UIPATH_PROCESS_NAME: ${{ vars.UIPATH_PROCESS_NAME }}
+      UIPATH_FOLDER_NAME: ${{ inputs.target == 'test' && (vars.UIPATH_TEST_FOLDER || 'TEST') || (vars.UIPATH_PROD_FOLDER || 'PROD') }}
+      UIPATH_PROCESS_NAME: ${{ vars.UIPATH_PROCESS_NAME || 'AUCP01_Claims' }}
       UIPATH_ENTRY_POINT: ${{ vars.UIPATH_ENTRY_POINT || 'Main.xaml' }}
       UIPATH_CLIENT_ID: ${{ secrets.UIPATH_CLIENT_ID }}
       UIPATH_CLIENT_SECRET: ${{ secrets.UIPATH_CLIENT_SECRET }}

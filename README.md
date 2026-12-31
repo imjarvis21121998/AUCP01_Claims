@@ -1,4 +1,4 @@
-# UiPath CI/CD POC — Studio 25.10 + GitHub Actions
+# UiPath CI/CD — GitHub Actions
 
 This repository implements the branch and deployment model described below:
 
@@ -8,14 +8,14 @@ This repository implements the branch and deployment model described below:
 - **After a PR is merged**, GitHub Actions checks out the exact merge commit, builds the UiPath package, and deploys it to the selected Orchestrator folder.
 - The PR must carry exactly one deployment label: `deploy:dev`, `deploy:test`, or `deploy:prod`. The folder is not inferred from the feature branch name.
 
-The repository is configured for a modern Windows-compatible UiPath project, Studio / Robot 25.10, Automation Cloud Orchestrator, UiPath CLI 25.10, and GitHub-hosted Windows runners.
+The repository is configured for the Windows-compatible UiPath project at the repository root, Automation Cloud Orchestrator, UiPath CLI 25.10, and GitHub-hosted Windows runners.
 
-> `src/YourProcess/` is a placeholder. Copy your real Studio project (including `project.json`, XAML files, and dependency metadata) into this directory, or set the `UIPATH_PROJECT_PATH` repository variable. The CI package will not work until a genuine Studio project is present.
+The UiPath project (`project.json`, `Main.xaml`, and supporting files) is already at the repository root. Set `UIPATH_PROJECT_PATH` only if you move it.
 
 ## 1. Architecture
 
 ```text
-UiPath Studio 25.10
+UiPath Studio
        |
        | Git commit / push
        v
@@ -76,10 +76,6 @@ The merge workflow is deliberately serialized so two merged PRs do not deploy co
 │   │   ├── deploy-merged-pr.yml
 │   │   └── promote.yml
 │   └── PULL_REQUEST_TEMPLATE.md
-├── config/
-│   └── environments.example.json
-├── docs/
-│   └── OPERATIONS.md
 ├── scripts/
 │   ├── Ensure-DotNetDesktopRuntime.ps1
 │   ├── Install-UiPathCli.ps1
@@ -89,8 +85,10 @@ The merge workflow is deliberately serialized so two merged PRs do not deploy co
 │   ├── Verify-BuildArtifact.ps1
 │   ├── Test-UiPathAuth.ps1
 │   └── Deploy-Package.ps1
-└── src/
-    └── YourProcess/       # replace with your actual Studio project
+├── project.json
+├── Main.xaml
+├── project.uiproj
+└── Framework/ Data/ Tests/ .settings/ .objects/
 ```
 
 ## 4. Pull request and review policy
@@ -179,23 +177,23 @@ Open **Repository → Settings → Secrets and variables → Actions → Variabl
 
 | Variable | Example | Meaning |
 |---|---|---|
-| `UIPATH_ORGANIZATION` | `my-org` | Automation Cloud organization/account name for CLI auth |
-| `UIPATH_TENANT` | `Default` | Orchestrator tenant name |
+| `UIPATH_ORG_NAME` | configured in this repository | Automation Cloud organization/account name for CLI auth |
+| `UIPATH_TENANT_NAME` | configured in this repository | Orchestrator tenant name |
 | `UIPATH_ORCHESTRATOR_URL` | `https://cloud.uipath.com/` | Orchestrator Cloud URL |
-| `UIPATH_DEV_FOLDER` | `DEV` | DEV folder name/path |
-| `UIPATH_TEST_FOLDER` | `TEST` | TEST folder name/path |
-| `UIPATH_PROD_FOLDER` | `PROD` | PROD folder name/path |
-| `UIPATH_PROCESS_NAME` | `DemoProcess` | Process name to create/update |
+| `UIPATH_DEV_FOLDER` | `DEV` (default) | DEV folder name/path |
+| `UIPATH_TEST_FOLDER` | `TEST` (default) | TEST folder name/path |
+| `UIPATH_PROD_FOLDER` | `PROD` (default) | PROD folder name/path |
+| `UIPATH_PROCESS_NAME` | `AUCP01_Claims` (default) | Process name to create/update |
 | `UIPATH_ENTRY_POINT` | `Main.xaml` | Entry point relative to project root |
-| `UIPATH_PROJECT_PATH` | `src/YourProcess` | Location of real Studio project |
+| `UIPATH_PROJECT_PATH` | `.` (default) | Location of the Studio project |
 | `UIPATH_CLI_VERSION` | `25.10.6` | Optional CLI patch override |
 
 `UIPATH_CLIENT_ID` and `UIPATH_CLIENT_SECRET` are **Secrets**, not Variables.
 
 ## 9. First-run procedure
 
-1. Replace `src/YourProcess/` with the complete Studio project; retain the project folder structure and `project.json`.
-2. Set the GitHub Variables and Secrets above.
+1. Keep the complete UiPath project and `project.json` at the repository root, or set `UIPATH_PROJECT_PATH` to its folder.
+2. Keep the `UIPATH_ORG_NAME` and `UIPATH_TENANT_NAME` variables and `UIPATH_CLIENT_ID` / `UIPATH_CLIENT_SECRET` secrets configured in GitHub. Set any non-default Orchestrator folder paths as variables.
 3. Create the three PR labels.
 4. Configure the `main` protection rule / ruleset.
 5. Push a feature branch and open a PR to `main`.

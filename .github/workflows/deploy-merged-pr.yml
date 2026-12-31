@@ -21,11 +21,11 @@ jobs:
     timeout-minutes: 45
     env:
       UIPATH_CLI_VERSION: ${{ vars.UIPATH_CLI_VERSION || '25.10.6' }}
-      UIPATH_PROJECT_PATH: ${{ vars.UIPATH_PROJECT_PATH || 'src/YourProcess' }}
-      UIPATH_ORGANIZATION: ${{ vars.UIPATH_ORGANIZATION }}
-      UIPATH_TENANT: ${{ vars.UIPATH_TENANT }}
+      UIPATH_PROJECT_PATH: ${{ vars.UIPATH_PROJECT_PATH || '.' }}
+      UIPATH_ORGANIZATION: ${{ vars.UIPATH_ORG_NAME || vars.UIPATH_ORGANIZATION }}
+      UIPATH_TENANT: ${{ vars.UIPATH_TENANT_NAME || vars.UIPATH_TENANT }}
       UIPATH_ORCHESTRATOR_URL: ${{ vars.UIPATH_ORCHESTRATOR_URL || 'https://cloud.uipath.com/' }}
-      UIPATH_PROCESS_NAME: ${{ vars.UIPATH_PROCESS_NAME }}
+      UIPATH_PROCESS_NAME: ${{ vars.UIPATH_PROCESS_NAME || 'AUCP01_Claims' }}
       UIPATH_ENTRY_POINT: ${{ vars.UIPATH_ENTRY_POINT || 'Main.xaml' }}
       UIPATH_CLIENT_ID: ${{ secrets.UIPATH_CLIENT_ID }}
       UIPATH_CLIENT_SECRET: ${{ secrets.UIPATH_CLIENT_SECRET }}
@@ -46,9 +46,9 @@ jobs:
       - name: Resolve Orchestrator folder from PR deployment label
         shell: pwsh
         env:
-          UIPATH_DEV_FOLDER: ${{ vars.UIPATH_DEV_FOLDER }}
-          UIPATH_TEST_FOLDER: ${{ vars.UIPATH_TEST_FOLDER }}
-          UIPATH_PROD_FOLDER: ${{ vars.UIPATH_PROD_FOLDER }}
+          UIPATH_DEV_FOLDER: ${{ vars.UIPATH_DEV_FOLDER || 'DEV' }}
+          UIPATH_TEST_FOLDER: ${{ vars.UIPATH_TEST_FOLDER || 'TEST' }}
+          UIPATH_PROD_FOLDER: ${{ vars.UIPATH_PROD_FOLDER || 'PROD' }}
         run: ./scripts/Resolve-DeploymentTarget.ps1
 
       - name: Set up .NET SDK 8

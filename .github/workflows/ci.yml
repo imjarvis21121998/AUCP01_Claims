@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 30
     env:
       UIPATH_CLI_VERSION: ${{ vars.UIPATH_CLI_VERSION || '25.10.6' }}
-      UIPATH_PROJECT_PATH: ${{ vars.UIPATH_PROJECT_PATH || 'src/YourProcess' }}
+      UIPATH_PROJECT_PATH: ${{ vars.UIPATH_PROJECT_PATH || '.' }}
     steps:
       - name: Checkout feature branch / pull request merge ref
         uses: actions/checkout@v4
