@@ -1,0 +1,60 @@
+name: UiPath Feature Branch CI
+
+on:
+  push:
+    branches-ignore: [ main ]
+  pull_request:
+    branches: [ main ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uipath-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate and package UiPath project
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      UIPATH_CLI_VERSION: ${{ vars.UIPATH_CLI_VERSION || '25.10.6' }}
+      UIPATH_PROJECT_PATH: ${{ vars.UIPATH_PROJECT_PATH || 'src/YourProcess' }}
+    steps:
+      - name: Checkout feature branch / pull request merge ref
+        uses: actions/checkout@v4
+
+      - name: Set up .NET SDK 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Ensure .NET Desktop Runtime 8
+        shell: pwsh
+        run: ./scripts/Ensure-DotNetDesktopRuntime.ps1
+
+      - name: Install UiPath CLI 25.10
+        shell: pwsh
+        run: ./scripts/Install-UiPathCli.ps1 -Version "$env:UIPATH_CLI_VERSION"
+
+      - name: Validate project structure
+        shell: pwsh
+        run: ./scripts/Validate-Project.ps1 -ProjectPath "$env:UIPATH_PROJECT_PATH"
+
+      - name: Pack project (UiPath validation + Workflow Analyzer enabled)
+        shell: pwsh
+        run: ./scripts/Pack-Project.ps1 -ProjectPath "$env:UIPATH_PROJECT_PATH" -PackageVersion "0.0.${{ github.run_number }}"
+
+      - name: Publish PR validation summary
+        if: always()
+        shell: pwsh
+        run: |
+          @"
+          ## Feature branch CI
+          - Event: $env:GITHUB_EVENT_NAME
+          - Ref: $env:GITHUB_REF
+          - Commit: $env:GITHUB_SHA
+          - Orchestrator deployment: **not performed**
+          "@ | Add-Content -Path $env:GITHUB_STEP_SUMMARY
