@@ -5,8 +5,7 @@ This repository implements the branch and deployment model described below:
 - Developers work only on feature / bugfix / hotfix branches.
 - All changes go into `main` through a pull request (PR).
 - The PR is reviewed and the required validation check must pass before merge.
-- **After a PR is merged**, GitHub Actions checks out the exact merge commit, builds the UiPath package, and deploys it to the selected Orchestrator folder.
-- The PR must carry exactly one deployment label: `deploy:dev`, `deploy:test`, or `deploy:prod`. The folder is not inferred from the feature branch name.
+- **After each PR is merged**, GitHub Actions checks out the exact merge commit, builds the UiPath package, and deploys it to the PROD Orchestrator folder.
 
 The repository is configured for the Windows-compatible UiPath project at the repository root, Automation Cloud Orchestrator, UiPath CLI 25.10, and GitHub-hosted Windows runners.
 
@@ -29,9 +28,6 @@ Open PR to main
        |
        +--> PR validation check must pass
        |
-       +--> Add exactly one deployment label:
-       |      deploy:dev | deploy:test | deploy:prod
-       |
        v
 Reviewer approves and PR is merged to main
        |
@@ -47,11 +43,7 @@ UiPath CLI 25.10: validate + Workflow Analyzer + pack .nupkg
        +--> Upload .nupkg + SHA-256 manifest (audit / promotion)
        |
        v
-Resolve PR deployment label
-       |
-       +--> deploy:dev  -> Orchestrator DEV folder
-       +--> deploy:test -> Orchestrator TEST folder
-       +--> deploy:prod -> Orchestrator PROD folder
+Deploy to Orchestrator PROD folder
 ```
 
 **Important:** no feature-branch push or unmerged PR deploys to Orchestrator. Only a merged PR targeting `main` triggers deployment. The package is built from the merge commit, not from the earlier feature-branch commit.
@@ -61,10 +53,10 @@ Resolve PR deployment label
 | Workflow | Trigger | Action | Orchestrator deployment |
 |---|---|---|---|
 | `UiPath Feature Branch CI` (`ci.yml`) | Push to any non-`main` branch; PR to `main` | Validate project, run UiPath CLI pack (validation + Workflow Analyzer) | Never |
-| `UiPath Build and Deploy After Merge` (`deploy-merged-pr.yml`) | PR closed and merged into `main` | Checkout merge commit, resolve target label, validate, pack, upload artifact, deploy | DEV / TEST / PROD selected by PR label |
+| `UiPath Build and Deploy to Production` (`deploy-merged-pr.yml`) | PR closed and merged into `main` | Checkout merge commit, validate, pack, upload artifact, deploy | PROD |
 | `UiPath Promote` (`promote.yml`) | Manual workflow dispatch | Download a previous successful package by run ID, verify SHA-256, deploy to TEST or PROD | Manual promotion / rollback |
 
-The merge workflow is deliberately serialized so two merged PRs do not deploy concurrently. If the target label is missing or if more than one deployment label is present, deployment fails closed.
+The production workflow is deliberately serialized so two merged PRs do not deploy concurrently. It validates the required credentials and settings before building.
 
 ## 3. Repository structure
 
@@ -81,7 +73,6 @@ The merge workflow is deliberately serialized so two merged PRs do not deploy co
 │   ├── Install-UiPathCli.ps1
 │   ├── Validate-Project.ps1
 │   ├── Pack-Project.ps1
-│   ├── Resolve-DeploymentTarget.ps1
 │   ├── Verify-BuildArtifact.ps1
 │   ├── Test-UiPathAuth.ps1
 │   └── Deploy-Package.ps1
@@ -97,9 +88,8 @@ The merge workflow is deliberately serialized so two merged PRs do not deploy co
 2. Make changes in UiPath Studio and commit/push to that feature branch.
 3. Open a PR with base branch `main`.
 4. Wait for `UiPath Feature Branch CI` to pass.
-5. Apply exactly one deployment label (`deploy:dev`, `deploy:test`, or `deploy:prod`).
-6. A reviewer inspects the workflow and approves the PR.
-7. Merge the PR. The post-merge workflow builds from the merge commit and deploys to the labelled folder.
+5. A reviewer inspects the workflow and approves the PR.
+6. Merge the PR. The post-merge workflow builds from the merge commit and deploys to PROD.
 
 ### Configure protection on `main`
 
@@ -118,29 +108,13 @@ Optional: add a `.github/CODEOWNERS` file and enable required Code Owner review 
 
 **GitHub Free plan caveat:** branch protection rules and required reviews are available on GitHub Free for public repositories. For **private repositories**, protected branches require GitHub Pro, Team, or Enterprise. If this repository contains proprietary automation code, keep it private and upgrade rather than making it public solely to obtain review gates. Without a plan that supports protected branches on a private repo, GitHub cannot guarantee that a PR approval is required before someone merges.
 
-## 5. Deployment-folder routing
+## 5. Production deployment
 
-Branch names identify work, not environment. The destination is selected by one PR label:
-
-| Pull request label | GitHub variable | Example Orchestrator folder |
-|---|---|---|
-| `deploy:dev` | `UIPATH_DEV_FOLDER` | `DEV` |
-| `deploy:test` | `UIPATH_TEST_FOLDER` | `TEST` |
-| `deploy:prod` | `UIPATH_PROD_FOLDER` | `PROD` |
-
-Create the three labels in **Repository → Issues → Labels**. Set folder variables to the exact Orchestrator folder names or folder paths. Subfolders may use paths supported by UiPath CLI, for example `Shared/Finance/DEV`.
-
-Recommended operating policy:
-
-- Most feature PRs: `deploy:dev`.
-- A release candidate that should land in Test: `deploy:test`.
-- A reviewed hotfix or approved release: `deploy:prod`.
-
-The workflow intentionally does not assume `main` always means DEV. If your intended rule is that every PR merged to `main` must always deploy to DEV, change the resolver to default to `UIPATH_DEV_FOLDER` and keep TEST/PROD as manual promotion only.
+Every PR merged into `main` is deployed to the PROD folder. Set `UIPATH_PROD_FOLDER` to the exact Orchestrator folder name or supported folder path; it defaults to `PROD`. The deployment workflow does not use PR labels. The `UiPath Promote` workflow remains available for manual promotion of a retained package to TEST or PROD.
 
 ## 6. UiPath CLI / project settings
 
-- Studio: 25.10.
+- Studio version: use the version recorded in `project.json`.
 - Project compatibility: Windows.
 - Runner: `windows-latest`.
 - .NET SDK: 8.x.
@@ -160,7 +134,7 @@ Create GitHub Actions repository secrets:
 | `UIPATH_CLIENT_ID` | External Application ID |
 | `UIPATH_CLIENT_SECRET` | External Application secret |
 
-Assign the External Application to all three target folders and grant only the Orchestrator permissions required to publish the process package and create/update the process in each target folder. Check the actual folder feed setup and effective role permissions in the tenant before running the pipeline.
+Assign the External Application to the PROD folder and any folders used for manual promotion, and grant only the Orchestrator permissions required to publish the package and create/update the process. Check the actual folder feed setup and effective role permissions in the tenant before running the pipeline.
 
 UiPath CLI 25.10 uses the following default Orchestrator scopes for External Application authentication when `--applicationScope` is omitted:
 
@@ -180,7 +154,6 @@ Open **Repository → Settings → Secrets and variables → Actions → Variabl
 | `UIPATH_ORG_NAME` | configured in this repository | Automation Cloud organization/account name for CLI auth |
 | `UIPATH_TENANT_NAME` | configured in this repository | Orchestrator tenant name |
 | `UIPATH_ORCHESTRATOR_URL` | `https://cloud.uipath.com/` | Orchestrator Cloud URL |
-| `UIPATH_DEV_FOLDER` | `DEV` (default) | DEV folder name/path |
 | `UIPATH_TEST_FOLDER` | `TEST` (default) | TEST folder name/path |
 | `UIPATH_PROD_FOLDER` | `PROD` (default) | PROD folder name/path |
 | `UIPATH_PROCESS_NAME` | `AUCP01_Claims` (default) | Process name to create/update |
@@ -193,14 +166,13 @@ Open **Repository → Settings → Secrets and variables → Actions → Variabl
 ## 9. First-run procedure
 
 1. Keep the complete UiPath project and `project.json` at the repository root, or set `UIPATH_PROJECT_PATH` to its folder.
-2. Keep the `UIPATH_ORG_NAME` and `UIPATH_TENANT_NAME` variables and `UIPATH_CLIENT_ID` / `UIPATH_CLIENT_SECRET` secrets configured in GitHub. Set any non-default Orchestrator folder paths as variables.
-3. Create the three PR labels.
-4. Configure the `main` protection rule / ruleset.
-5. Push a feature branch and open a PR to `main`.
-6. Confirm the feature branch CI passes. Have a reviewer approve it.
-7. Add one target label and merge.
-8. Open **Actions → UiPath Build and Deploy After Merge** and confirm the run reports the merge SHA, selected folder, package name and version.
-9. Verify the package and process under the selected folder in Orchestrator.
+2. Keep the `UIPATH_ORG_NAME` and `UIPATH_TENANT_NAME` variables and `UIPATH_CLIENT_ID` / `UIPATH_CLIENT_SECRET` secrets configured in GitHub. Set `UIPATH_PROD_FOLDER` to the exact production folder path if it is not `PROD`.
+3. Configure the `main` protection rule / ruleset.
+4. Push a feature branch and open a PR to `main`.
+5. Confirm the feature branch CI passes. Have a reviewer approve it.
+6. Merge the PR to start the production workflow.
+7. Open **Actions → UiPath Build and Deploy to Production** and confirm the run reports the merge SHA, folder, package name and version.
+8. Verify the package and process under the PROD folder in Orchestrator.
 
 ## 10. Artifact promotion and rollback
 
@@ -214,7 +186,7 @@ Promotion workflow inputs:
 
 ## 11. What is and is not automated
 
-**Automated:** feature-branch CI, PR validation, UiPath project validation, Workflow Analyzer, package generation after merge, package artifact retention, SHA-256 manifest, folder routing by PR label, OAuth deployment, and manual promotion/rollback.
+**Automated:** feature-branch CI, PR validation, UiPath project validation, Workflow Analyzer, package generation and PROD deployment after merge, package artifact retention, SHA-256 manifest, OAuth deployment, and manual promotion/rollback.
 
 **Still provisioned/configured by an administrator:** Automation Cloud tenant, Orchestrator folders, External Application registration, folder permissions, Robot runtimes, machine templates, assets, queues, credentials, triggers, and environment-specific settings. A package deployment does not automatically migrate those runtime resources.
 

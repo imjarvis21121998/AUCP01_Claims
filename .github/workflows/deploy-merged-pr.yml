@@ -1,4 +1,4 @@
-name: UiPath Build and Deploy After Merge
+name: UiPath Build and Deploy to Production
 
 on:
   pull_request:
@@ -7,15 +7,14 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
-  group: uipath-main-deploy
+  group: uipath-production-deploy
   cancel-in-progress: false
 
 jobs:
   build_and_deploy:
-    name: Build merged main commit and deploy to Orchestrator
+    name: Package merged UiPath project and deploy to PROD
     if: github.event.pull_request.merged == true
     runs-on: windows-latest
     timeout-minutes: 45
@@ -25,31 +24,40 @@ jobs:
       UIPATH_ORGANIZATION: ${{ vars.UIPATH_ORG_NAME || vars.UIPATH_ORGANIZATION }}
       UIPATH_TENANT: ${{ vars.UIPATH_TENANT_NAME || vars.UIPATH_TENANT }}
       UIPATH_ORCHESTRATOR_URL: ${{ vars.UIPATH_ORCHESTRATOR_URL || 'https://cloud.uipath.com/' }}
+      UIPATH_FOLDER_NAME: ${{ vars.UIPATH_PROD_FOLDER || 'PROD' }}
       UIPATH_PROCESS_NAME: ${{ vars.UIPATH_PROCESS_NAME || 'AUCP01_Claims' }}
       UIPATH_ENTRY_POINT: ${{ vars.UIPATH_ENTRY_POINT || 'Main.xaml' }}
       UIPATH_CLIENT_ID: ${{ secrets.UIPATH_CLIENT_ID }}
       UIPATH_CLIENT_SECRET: ${{ secrets.UIPATH_CLIENT_SECRET }}
-      PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
       PR_TITLE: ${{ github.event.pull_request.title }}
       PR_MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       UIPATH_SOURCE_COMMIT: ${{ github.event.pull_request.merge_commit_sha }}
       UIPATH_SOURCE_BRANCH: main
-      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
-      - name: Checkout the exact commit merged into main
+      - name: Check out the exact merged commit
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: 1
 
-      - name: Resolve Orchestrator folder from PR deployment label
+      - name: Validate deployment configuration
         shell: pwsh
-        env:
-          UIPATH_DEV_FOLDER: ${{ vars.UIPATH_DEV_FOLDER || 'DEV' }}
-          UIPATH_TEST_FOLDER: ${{ vars.UIPATH_TEST_FOLDER || 'TEST' }}
-          UIPATH_PROD_FOLDER: ${{ vars.UIPATH_PROD_FOLDER || 'PROD' }}
-        run: ./scripts/Resolve-DeploymentTarget.ps1
+        run: |
+          $required = @(
+            'UIPATH_ORGANIZATION',
+            'UIPATH_TENANT',
+            'UIPATH_CLIENT_ID',
+            'UIPATH_CLIENT_SECRET',
+            'UIPATH_FOLDER_NAME',
+            'UIPATH_PROCESS_NAME'
+          )
+          foreach ($name in $required) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Missing required GitHub Actions variable or secret: $name"
+            }
+          }
 
       - name: Set up .NET SDK 8
         uses: actions/setup-dotnet@v4
@@ -60,19 +68,19 @@ jobs:
         shell: pwsh
         run: ./scripts/Ensure-DotNetDesktopRuntime.ps1
 
-      - name: Install UiPath CLI 25.10
+      - name: Install UiPath CLI
         shell: pwsh
         run: ./scripts/Install-UiPathCli.ps1 -Version "$env:UIPATH_CLI_VERSION"
 
-      - name: Validate merged project
+      - name: Validate UiPath project
         shell: pwsh
         run: ./scripts/Validate-Project.ps1 -ProjectPath "$env:UIPATH_PROJECT_PATH"
 
-      - name: Build package from merged main commit
+      - name: Build UiPath package
         shell: pwsh
         run: ./scripts/Pack-Project.ps1 -ProjectPath "$env:UIPATH_PROJECT_PATH" -PackageVersion "1.0.${{ github.run_number }}"
 
-      - name: Upload built package for audit and later promotion
+      - name: Upload package and build manifest
         uses: actions/upload-artifact@v4
         with:
           name: uipath-package
@@ -80,11 +88,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Deploy package to selected Orchestrator folder
+      - name: Deploy package to PROD Orchestrator folder
         shell: pwsh
         run: |
           $package = Get-ChildItem -Path artifacts -Filter '*.nupkg' -File | Select-Object -First 1
-          if (-not $package) { throw 'No .nupkg found in build artifact.' }
+          if (-not $package) { throw 'No .nupkg found in the build output.' }
           ./scripts/Deploy-Package.ps1 -PackagePath $package.FullName
 
       - name: Write deployment summary
@@ -92,11 +100,11 @@ jobs:
         shell: pwsh
         run: |
           @"
-          ## UiPath post-merge deployment
+          ## UiPath production deployment
           - Pull request: #$env:PR_NUMBER — $env:PR_TITLE
           - Merge commit: $env:PR_MERGE_SHA
           - Feature branch head: $env:PR_HEAD_SHA
-          - Deployment target: $env:UIPATH_TARGET
           - Orchestrator folder: $env:UIPATH_FOLDER_NAME
+          - Process: $env:UIPATH_PROCESS_NAME
           - Package version: 1.0.${{ github.run_number }}
           "@ | Add-Content -Path $env:GITHUB_STEP_SUMMARY
