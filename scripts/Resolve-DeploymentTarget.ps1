@@ -29,10 +29,10 @@ if ([string]::IsNullOrWhiteSpace($folder)) {
 "UIPATH_FOLDER_NAME=$folder" | Add-Content -Path $env:GITHUB_ENV
 Write-Host "Resolved pull request deployment label '$target' to Orchestrator folder '$folder'."
 if ($env:GITHUB_STEP_SUMMARY) {
-    @"
-    ## Deployment routing
-    - PR label: $target
-    - Target: $name
-    - Orchestrator folder: $folder
-    "@ | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+    @(
+        '## Deployment routing'
+        "- PR label: $target"
+        "- Target: $name"
+        "- Orchestrator folder: $folder"
+    ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
 }

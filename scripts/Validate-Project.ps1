@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = if ([System.IO.Path]::IsPathRooted($ProjectPath)) { [System.IO.Path]::GetFullPath($ProjectPath) } else { [System.IO.Path]::GetFullPath((Join-Path (Get-Location) $ProjectPath)) }
 $projectJsonPath = Join-Path $projectRoot 'project.json'
 if (-not (Test-Path -LiteralPath $projectJsonPath -PathType Leaf)) {
-    throw "project.json not found at '$projectJsonPath'. Copy your complete Studio 25.10 Windows project into this folder first."
+    throw "project.json not found at '$projectJsonPath'. Set UIPATH_PROJECT_PATH to the folder containing your UiPath project."
 }
 
 try { $project = Get-Content -LiteralPath $projectJsonPath -Raw | ConvertFrom-Json }
